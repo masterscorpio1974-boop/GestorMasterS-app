@@ -1,0 +1,85 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'kotlin-kapt'
+}
+
+android {
+    namespace 'com.masters.gestoria'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.masters.gestoria"
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName "1.0-fase1"
+    }
+
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+
+    composeOptions {
+        kotlinCompilerExtensionVersion '1.5.14'
+    }
+
+    // Clave secreta de licencia: MISMO esquema que préstamos-app.
+    // La clave secreta NUNCA va en el repo. MASTER S la pone en
+    // local.properties (gestoriaLicenseSecret=...) con el MISMO valor que
+    // usa su generador-licencias.py, o como secreto de GitHub
+    // GESTORIA_LICENSE_SECRET para compilar en Actions.
+    // Sin esa clave el build se detiene con el mensaje de abajo.
+    def licenseSecret = providers.gradleProperty("gestoriaLicenseSecret")
+        .orElse(providers.environmentVariable("GESTORIA_LICENSE_SECRET"))
+        .orElse("")
+    if (licenseSecret.get().isEmpty()) {
+        throw new GradleException(
+            "Falta la clave secreta de licencia de GestorIA.\n" +
+            "Pon en local.properties: gestoriaLicenseSecret=TU_CLAVE_SECRETA\n" +
+            "(la misma que usa tu generador-licencias.py), o define el secreto\n" +
+            "de GitHub GESTORIA_LICENSE_SECRET para compilar en Actions.\n" +
+            "NUNCA subas esa clave al repo."
+        )
+    }
+    defaultConfig {
+        buildConfigField "String", "LICENSE_SECRET", "\"${licenseSecret.get()}\""
+    }
+}
+
+dependencies {
+    def room_version = "2.6.1"
+    implementation platform('androidx.compose:compose-bom:2024.09.00')
+    implementation 'androidx.core:core-ktx:1.13.1'
+    implementation 'androidx.activity:activity-compose:1.9.2'
+    implementation 'androidx.activity:activity-ktx:1.9.2'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.8.5'
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.compose.ui:ui-graphics'
+    implementation 'androidx.compose.ui:ui-tooling-preview'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.material:material-icons-extended'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.5'
+    implementation "androidx.room:room-runtime:$room_version"
+    implementation "androidx.room:room-ktx:$room_version"
+    kapt "androidx.room:room-compiler:$room_version"
+    debugImplementation 'androidx.compose.ui:ui-tooling'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+    testImplementation 'junit:junit:4.13.2'
+}
