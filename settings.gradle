@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        // Espejo de Maven Central en Google: evita el 429 de repo.maven.apache.org
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
+        mavenCentral()
+    }
+}
+rootProject.name = "gestoria"
+include ':app'
