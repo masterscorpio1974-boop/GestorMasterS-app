@@ -1,0 +1,23 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Logo GestorIA: S roja con cara de demonio y ojos rojos brillantes.
+         Recreación vectorial del logo de MASTER S (S roja, cara negra). -->
+    <path
+        android:fillColor="#FF0000"
+        android:strokeColor="#000000"
+        android:strokeWidth="2.5"
+        android:strokeLineJoin="round"
+        android:pathData="M32,22 L76,22 L76,59 L44,59 L44,72 L76,72 L76,86 L32,86 L32,59 L64,59 L64,36 L32,36 Z" />
+    <path
+        android:fillColor="#000000"
+        android:pathData="M42,28 L66,28 L64,42 L54,54 L44,42 Z" />
+    <path
+        android:fillColor="#FF0000"
+        android:pathData="M46,35 L54,37 L53,42 L46,41 Z" />
+    <path
+        android:fillColor="#FF0000"
+        android:pathData="M56,37 L64,35 L64,41 L57,42 Z" />
+</vector>

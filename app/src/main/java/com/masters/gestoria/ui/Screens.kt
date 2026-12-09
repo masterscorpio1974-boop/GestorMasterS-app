@@ -1,6 +1,7 @@
 package com.masters.gestoria.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -51,9 +52,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.masters.gestoria.R
 import com.masters.gestoria.data.Lista
 import com.masters.gestoria.device.bytesAGb
 
@@ -116,6 +119,32 @@ fun GestorApp(viewModel: GestorViewModel) {
 }
 
 // ---------------------------------------------------------------------------
+// Cabecera con el logo de MASTER S (S roja, cara de demonio).
+// ---------------------------------------------------------------------------
+@Composable
+fun LogoHeader() {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Image(
+            painter = painterResource(R.drawable.logo_gestoria),
+            contentDescription = "Logo GestorIA",
+            modifier = Modifier.size(64.dp)
+        )
+        Column(Modifier.padding(start = 12.dp)) {
+            Text(
+                "GestorIA by MASTER S",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                "Agenda con IA local",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Activación por licencia (mismo esquema que préstamos-app).
 // ---------------------------------------------------------------------------
 @Composable
@@ -129,11 +158,7 @@ fun ActivacionScreen(viewModel: GestorViewModel) {
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            "GestorIA by MASTER S",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
+        LogoHeader()
         Spacer(Modifier.height(8.dp))
         Text(
             "Agenda con IA local. Para usarla necesitas tu clave de activación. " +
@@ -205,6 +230,20 @@ fun AgendaScreen(viewModel: GestorViewModel) {
                 .padding(padding)
                 .padding(16.dp)
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Image(
+                    painter = painterResource(R.drawable.logo_gestoria),
+                    contentDescription = "Logo GestorIA",
+                    modifier = Modifier.size(40.dp)
+                )
+                Text(
+                    "  GestorIA",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Agenda",
                 style = MaterialTheme.typography.headlineMedium,
