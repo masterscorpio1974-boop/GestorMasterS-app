@@ -248,12 +248,12 @@ class GestorViewModel(app: Application) : AndroidViewModel(app) {
 
     companion object {
         fun nuevoId(): String = UUID.randomUUID().toString()
+    }
 
-        class Factory(private val app: Application) : ViewModelProvider.Factory {
-            @Suppress("UNCHECKED_CAST")
-            override fun <T : ViewModel> create(modelClass: Class<T>): T {
-                return GestorViewModel(app) as T
-            }
+    class Factory(private val app: Application) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T {
+            return GestorViewModel(app) as T
         }
     }
 }
