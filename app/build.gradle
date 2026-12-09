@@ -12,8 +12,8 @@ android {
         applicationId "com.masters.gestoria"
         minSdk 26
         targetSdk 34
-        versionCode 1
-        versionName "1.0-fase1"
+        versionCode 2
+        versionName "1.0-fase2-p1"
     }
 
     buildFeatures {
