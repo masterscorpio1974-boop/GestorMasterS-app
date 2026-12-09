@@ -1,0 +1,9 @@
+# GestorIA — nunca subir secretos ni claves a GitHub.
+local.properties
+*.iml
+.gradle
+/local
+/build
+/app/build
+*.keystore
+*.jks
