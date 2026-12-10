@@ -22,7 +22,8 @@ import java.io.File
  * 2.4 y este proyecto usa Kotlin 1.9.24 por decisión de la Fase 1, así
  * que no se puede leer su metadato. El streaming es el mismo: el
  * LlamaIterable va entregando cada trozo de texto al generarse.
- *
+ */
+
 data class MensajeChat(val rol: String, val contenido: String)
 
 sealed class EstadoMotor {
