@@ -23,14 +23,17 @@ data class DeviceInfo(
     val abi: String,
     val cpuModelo: String
 ) {
-    // Tier de RAM según la tabla de modelos de la especificación (§ 4).
+    // Tier de RAM según la tabla de modelos. Los pisos son los mismos que
+    // en ModelCatalog.sugeridoPara (RAM detectada, no anunciada: totalMem
+    // da ~1 GB menos que lo anunciado, por eso el 1.7B empieza en 5,0).
     val tierModelo: String
         get() {
             val ramGb = ramTotalBytes / 1_073_741_824.0
+            val ramTexto = "%.1f GB".format(ramGb).replace(".", ",")
             return when {
-                ramGb >= 8 -> "8 GB o más: Qwen3.5-4B (Q4_K_M, ~2.78 GB)"
-                ramGb >= 6 -> "6 GB: Qwen3-1.7B (Q4_K_M, ~1.28 GB)"
-                else -> "3–4 GB: Qwen3-0.6B (Q4_K_M, ~0.45 GB)"
+                ramGb >= 8 -> "Qwen3.5-4B (Q4_K_M, ~3.03 GB) — este equipo tiene $ramTexto de RAM detectados."
+                ramGb >= 5 -> "Qwen3-1.7B (Q4_K_M, ~1.28 GB) — este equipo tiene $ramTexto de RAM detectados."
+                else -> "Qwen3-0.6B (Q4_K_M, ~0.48 GB) — este equipo tiene $ramTexto de RAM detectados."
             }
         }
 }
