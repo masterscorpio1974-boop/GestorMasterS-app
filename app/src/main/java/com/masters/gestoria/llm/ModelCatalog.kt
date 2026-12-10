@@ -75,17 +75,45 @@ object ModelCatalog {
     fun porId(id: String): GgufModel? = modelos.firstOrNull { it.id == id }
 
     /**
-     * El mejor modelo que cabe en el equipo según su RAM total.
-     * Regla de la especificación (§ 4): archivo + caché KV (~0.5–1 GB con
-     * contexto 4K) + reserva del sistema (~0.5 GB). Por eso el 4B solo se
-     * sugiere con 8 GB o más.
+     * Piso de RAM *detectada* (totalMem) para que un modelo quepa.
+     *
+     * OJO: Android reporta en totalMem la RAM usable, ~0,5–1 GB menos que
+     * la RAM anunciada de fábrica. Un teléfono de 6 GB anuncia 6 pero
+     * totalMem da ~5,5; una Pad de 8 GB da ~7,4. Por eso los pisos se
+     * miden sobre lo detectado y no sobre lo anunciado: 5,0 para el 1.7B
+     * (≈6 GB anunciados) y 8,0 para el 4B. Con 7,4 GB detectados la Pad
+     * queda en 1.7B, que es lo correcto para ella.
+     */
+    fun pisoRamGb(modelo: GgufModel): Double = when (modelo.id) {
+        "qwen3-0.6b" -> 0.0
+        "qwen3-1.7b" -> 5.0
+        else -> 8.0
+    }
+
+    /** true si el modelo cabe en este equipo según su RAM detectada. */
+    fun cabeEn(modelo: GgufModel, ramTotalBytes: Long): Boolean {
+        val ramGb = ramTotalBytes / 1_073_741_824.0
+        return ramGb >= pisoRamGb(modelo)
+    }
+
+    /**
+     * El mejor modelo que cabe en el equipo según su RAM total detectada.
+     * Bandas (RAM detectada): menos de 5 GB -> 0.6B; 5–7,9 GB -> 1.7B;
+     * 8 GB o más -> 4B. En RAM anunciada eso es ~3–5 GB -> 0.6B,
+     * 6–7 GB -> 1.7B y 8 GB o más -> 4B, porque totalMem da ~1 GB menos
+     * que lo anunciado.
      */
     fun sugeridoPara(ramTotalBytes: Long): GgufModel {
+        return modelos.filter { cabeEn(it, ramTotalBytes) }
+            .maxByOrNull { pisoRamGb(it) } ?: modelos[0]
+    }
+
+    /** Texto que explica la sugerencia con los números reales del equipo. */
+    fun motivoSugerencia(ramTotalBytes: Long): String {
         val ramGb = ramTotalBytes / 1_073_741_824.0
-        return when {
-            ramGb >= 8.0 -> modelos[2]
-            ramGb >= 6.0 -> modelos[1]
-            else -> modelos[0]
-        }
+        val ramTexto = "%.1f GB".format(ramGb).replace(".", ",")
+        val sugerido = sugeridoPara(ramTotalBytes)
+        return "Este equipo tiene $ramTexto de RAM detectados, por eso " +
+            "te conviene el ${sugerido.nombre}."
     }
 }
