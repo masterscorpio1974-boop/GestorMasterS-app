@@ -10,10 +10,13 @@ android {
 
     defaultConfig {
         applicationId "com.masters.gestoria"
-        minSdk 26
+        // Fase 2: minSdk 28. El AAR llama-android 6.0.0 lo exige en su
+        // manifiesto (minSdk 28). Solo afecta a Android 8.0/8.1; los
+        // equipos de MASTER S son Android 13/14.
+        minSdk 28
         targetSdk 34
         versionCode 2
-        versionName "1.0-fase2-p1"
+        versionName "1.0-fase2"
     }
 
     buildFeatures {
@@ -79,6 +82,15 @@ dependencies {
     implementation "androidx.room:room-runtime:$room_version"
     implementation "androidx.room:room-ktx:$room_version"
     kapt "androidx.room:room-compiler:$room_version"
+
+    // Fase 2: llama.cpp real en el teléfono (AAR oficial de llama.cpp para
+    // Android, con sus librerías nativas ARM). Nada de Ollama externo.
+    // Solo llama-android (API Java): la fachada llama-kotlin está compilada
+    // con Kotlin 2.4 y este proyecto usa Kotlin 1.9.24, así que su metadato
+    // no se puede leer. El streaming se hace con LlamaModel.generate().
+    implementation 'net.ladenthin:llama-android:6.0.0'
+    // Descarga del modelo GGUF con reanudación (HTTP Range).
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
     testImplementation 'junit:junit:4.13.2'
