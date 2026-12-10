@@ -5,38 +5,43 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-// GestorIA by MASTER S — tema rojo oscuro, como el Gestor Rojo original.
-// Fase 2 Parte 1: siempre oscuro, nada de rosa pálido.
-private val Rojo = Color(0xFFE53935)
-private val RojoBrillante = Color(0xFFFF5252)
+// GestorIA by MASTER S — tema oscuro rojo/negro, como el Gestor Rojo
+// original. La Fase 1 quedó pálida (tema claro); en la Fase 2 la app es
+// oscura siempre: fondo negro, acentos rojos, texto blanco.
+private val Rojo = Color(0xFFE10600)
+private val RojoClaro = Color(0xFFFF6B5E)
 private val RojoOscuro = Color(0xFF7F0013)
-private val RojoContenedor = Color(0xFF4A0000)
-private val Fondo = Color(0xFF0A0A0A)
-private val Superficie = Color(0xFF141414)
-private val SuperficieVariante = Color(0xFF1F1F1F)
+private val Negro = Color(0xFF0B0B0D)
+private val Superficie = Color(0xFF16161A)
+private val SuperficieVariante = Color(0xFF232328)
+private val Blanco = Color(0xFFF5F5F5)
+private val GrisTexto = Color(0xFFBDBDC2)
 
-private val DarkColors = darkColorScheme(
+private val GestorColors = darkColorScheme(
     primary = Rojo,
     onPrimary = Color.White,
-    primaryContainer = RojoContenedor,
-    onPrimaryContainer = Color(0xFFFFCDD2),
-    secondary = RojoBrillante,
+    primaryContainer = RojoOscuro,
+    onPrimaryContainer = Color(0xFFFFDAD6),
+    secondary = RojoClaro,
     onSecondary = Color.Black,
-    secondaryContainer = RojoOscuro,
-    onSecondaryContainer = Color(0xFFFFCDD2),
-    background = Fondo,
-    onBackground = Color.White,
+    secondaryContainer = Color(0xFF3D0A08),
+    onSecondaryContainer = RojoClaro,
+    tertiary = RojoClaro,
+    background = Negro,
+    onBackground = Blanco,
     surface = Superficie,
-    onSurface = Color.White,
+    onSurface = Blanco,
     surfaceVariant = SuperficieVariante,
-    onSurfaceVariant = Color(0xFFE0E0E0),
-    error = Color(0xFFFF5252)
+    onSurfaceVariant = GrisTexto,
+    error = Color(0xFFFF5252),
+    onError = Color.White,
+    outline = Color(0xFF4A4A52)
 )
 
 @Composable
 fun GestorIATheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = DarkColors,
+        colorScheme = GestorColors,
         content = content
     )
 }
