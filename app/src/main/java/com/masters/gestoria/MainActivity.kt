@@ -10,6 +10,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.masters.gestoria.llm.ChatViewModel
 import com.masters.gestoria.ui.GestorApp
 import com.masters.gestoria.ui.GestorViewModel
 import com.masters.gestoria.ui.theme.GestorIATheme
@@ -27,7 +28,10 @@ class MainActivity : ComponentActivity() {
                     val viewModel: GestorViewModel = viewModel(
                         factory = GestorViewModel.Factory(app)
                     )
-                    GestorApp(viewModel)
+                    val chatViewModel: ChatViewModel = viewModel(
+                        factory = ChatViewModel.Factory(app, viewModel)
+                    )
+                    GestorApp(viewModel, chatViewModel)
                 }
             }
         }
