@@ -26,6 +26,7 @@ import java.util.UUID
 
 sealed class Pantalla {
     object Activacion : Pantalla()
+    object Chat : Pantalla()
     object Agenda : Pantalla()
     object Privada : Pantalla()
     object Equipo : Pantalla()
@@ -41,8 +42,8 @@ class GestorViewModel(app: Application) : AndroidViewModel(app) {
     private val dao = db.gestorDao()
     val privateManager = PrivateListManager(app)
 
-    // Navegación: pila simple de pantallas.
-    private val _pila = MutableStateFlow<List<Pantalla>>(listOf(Pantalla.Agenda))
+    // Navegación: pila simple de pantallas. La principal es el Chat.
+    private val _pila = MutableStateFlow<List<Pantalla>>(listOf(Pantalla.Chat))
     val pila: StateFlow<List<Pantalla>> = _pila.asStateFlow()
     val pantallaActual: Pantalla get() = _pila.value.last()
 
@@ -146,6 +147,41 @@ class GestorViewModel(app: Application) : AndroidViewModel(app) {
     fun limpiarBusqueda() {
         _resultadosBusqueda.value = null
     }
+
+    /**
+     * Búsqueda para el RAG del chat (Fase 2): devuelve hasta 5 contactos
+     * normales que coincidan con la pregunta. Es la misma búsqueda FTS de
+     * la agenda; la lista privada NUNCA entra aquí.
+     */
+    suspend fun buscarParaChat(texto: String): List<Contacto> {
+        val limpio = texto.trim()
+        if (limpio.isEmpty()) return emptyList()
+        val fts = limpio.split("\\s+".toRegex())
+            .map { it.filter { c -> c.isLetterOrDigit() } }
+            .filter { it.isNotEmpty() }
+            .joinToString(" ") { "$it*" }
+        return try {
+            dao.buscarContactosFts(fts).take(5)
+        } catch (e: Exception) {
+            try {
+                dao.buscarContactosLike(limpio).take(5)
+            } catch (e2: Exception) {
+                emptyList()
+            }
+        }
+    }
+
+    /**
+     * Contactos privados ya descifrados, SOLO si la lista está desbloqueada
+     * en esta sesión. Si está bloqueada, devuelve lista vacía: el chat no
+     * ve nunca los datos privados bloqueados.
+     */
+    fun contactosPrivadosDesbloqueados(): List<ContactoPrivadoClaro> =
+        if (estadoPrivada.value == EstadoPrivada.DESBLOQUEADA) {
+            contactosPrivados.value
+        } else {
+            emptyList()
+        }
 
     // Lista privada
     private val _estadoPrivada = MutableStateFlow(
