@@ -11,6 +11,7 @@ import com.masters.gestoria.data.MensajeChat as MensajeChatDb
 import com.masters.gestoria.device.DeviceChecker
 import com.masters.gestoria.device.bytesAGb
 import com.masters.gestoria.ui.GestorViewModel
+import com.masters.gestoria.ui.ResultadoRag
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -26,9 +27,11 @@ import java.io.File
  *
  * Reglas de honestidad (especificación § 3.4):
  * - El modelo solo LEE la agenda; nunca escribe en la base de datos.
- * - Si la pregunta es sobre un contacto y no hay coincidencias, al modelo
- *   se le dice explícitamente que no hay datos, para que responda que no
- *   lo encontró y NUNCA invente un teléfono o una dirección.
+ * - Las preguntas sobre contactos se responden DIRECTAS desde la agenda,
+ *   sin pasar por el modelo: el modelo pequeño ignoraba los datos del
+ *   RAG y daba vueltas sin entregarlos. Si no hay coincidencias, se
+ *   responde que no se encontró, para que NUNCA se invente un teléfono
+ *   o una dirección.
  * - La lista privada solo entra al contexto si está desbloqueada en esta
  *   sesión.
  */
@@ -241,24 +244,51 @@ class ChatViewModel(
             _respuestaParcial.value = ""
             _ultimoRag.value = 0
             try {
-                val (sistema, usados) = construirSistema(pregunta)
-                _ultimoRag.value = usados
-                val prompt = motor.construirPrompt(sistema, historialPrevio, pregunta)
-                val parcial = StringBuilder()
-                motor.generar(prompt).collect { token ->
-                    parcial.append(token)
-                    _respuestaParcial.value = motor.quitarPensamiento(parcial.toString())
-                }
-                val respuesta = motor.quitarPensamiento(parcial.toString()).trim()
-                    .ifBlank { "El modelo no devolvió texto. Inténtalo de nuevo." }
-                chatDao.insertar(
-                    MensajeChatDb(
-                        id = GestorViewModel.nuevoId(),
-                        rol = "assistant",
-                        contenido = respuesta,
-                        modelo = modelo
+                val rag = gestor.buscarParaChat(pregunta)
+                if (rag.esPreguntaContacto) {
+                    // Respuesta DETERMINISTA: la ficha sale directa de la
+                    // agenda, sin pasar por el modelo. El Qwen3-0.6B
+                    // ignoraba los datos del RAG y daba vueltas sin
+                    // entregarlos ("¿quieres que lo busque?"); aquí el
+                    // modelo no puede inventar ni omitir nada.
+                    _ultimoRag.value = rag.contactos.size + rag.privados.size
+                    val respuesta = if (rag.contactos.isNotEmpty() || rag.privados.isNotEmpty()) {
+                        fichaDirecta(rag)
+                    } else if (rag.esPreguntaLista) {
+                        "No tienes ${rag.listaNombre ?: "contactos"} en tu agenda todavía."
+                    } else if (rag.terminoBuscado.isNotBlank()) {
+                        "No encontré a ${rag.terminoBuscado} en tu agenda."
+                    } else {
+                        "No encontré ningún contacto con esos datos en tu agenda."
+                    }
+                    chatDao.insertar(
+                        MensajeChatDb(
+                            id = GestorViewModel.nuevoId(),
+                            rol = "assistant",
+                            contenido = respuesta,
+                            modelo = modelo
+                        )
                     )
-                )
+                } else {
+                    val (sistema, usados) = construirSistema(rag)
+                    _ultimoRag.value = usados
+                    val prompt = motor.construirPrompt(sistema, historialPrevio, pregunta)
+                    val parcial = StringBuilder()
+                    motor.generar(prompt).collect { token ->
+                        parcial.append(token)
+                        _respuestaParcial.value = motor.quitarPensamiento(parcial.toString())
+                    }
+                    val respuesta = motor.quitarPensamiento(parcial.toString()).trim()
+                        .ifBlank { "El modelo no devolvió texto. Inténtalo de nuevo." }
+                    chatDao.insertar(
+                        MensajeChatDb(
+                            id = GestorViewModel.nuevoId(),
+                            rol = "assistant",
+                            contenido = respuesta,
+                            modelo = modelo
+                        )
+                    )
+                }
             } catch (e: Exception) {
                 chatDao.insertar(
                     MensajeChatDb(
@@ -276,55 +306,70 @@ class ChatViewModel(
     }
 
     /**
-     * RAG local: busca en la agenda con el texto de la pregunta y arma el
-     * mensaje de sistema. Devuelve el sistema y cuántos contactos se usaron.
+     * RAG local: arma el mensaje de sistema con los datos de la agenda
+     * que ya buscó buscarParaChat. Devuelve el sistema y cuántos
+     * contactos se usaron. Solo se usa para preguntas que NO son de
+     * contactos: las de contactos se responden directas, sin modelo
+     * (ver enviar).
      */
-    private suspend fun construirSistema(pregunta: String): Pair<String, Int> {
+    private fun construirSistema(rag: ResultadoRag): Pair<String, Int> {
         val base = "Eres GestorIA, la asistente personal de MASTER S. " +
             "Respondes en español, claro y directo. Eres honesta: si no " +
             "sabes algo, lo dices. Nunca inventes teléfonos, direcciones, " +
             "correos ni datos de personas."
-        val contactos = gestor.buscarParaChat(pregunta)
-        val privados = gestor.contactosPrivadosDesbloqueados()
-            .filter { c ->
-                pregunta.split("\\s+".toRegex())
-                    .filter { it.length >= 3 }
-                    .any { palabra ->
-                        (c.nombre + " " + c.apellidos + " " + c.telefono + " " + c.email)
-                            .contains(palabra, ignoreCase = true)
-                    }
-            }.take(3)
-        val usados = contactos.size + privados.size
-        if (usados == 0) {
-            val esPreguntaDeContacto = PREGUNTA_CONTACTO.any {
-                pregunta.contains(it, ignoreCase = true)
-            }
-            return if (esPreguntaDeContacto) {
-                (base + "\n\nNo encontré ningún contacto en la agenda que " +
-                    "coincida con la pregunta. Dilo claramente y NO inventes " +
-                    "ningún dato.") to 0
-            } else {
-                base to 0
-            }
-        }
+        val usados = rag.contactos.size + rag.privados.size
+        if (usados == 0) return base to 0
         val lineas = StringBuilder()
         lineas.append(
             "\n\nDatos de su agenda (usa SOLO estos datos para responder " +
-                "sobre contactos; si la pregunta no tiene que ver con ellos, ignóralos):"
+                "sobre contactos; si la pregunta no tiene que ver con ellos, ignóralos). " +
+                "Si la pregunta es sobre un contacto de esta lista, COPIA sus datos " +
+                "EXACTOS en tu respuesta (nombre, teléfono, correo y dirección tal " +
+                "como vienen): no preguntes si quiere que lo busques, no los " +
+                "resumas ni los omitas, y no inventes nada que no esté aquí."
         )
-        for (c in contactos) {
-            lineas.append("\n- ${c.nombre} ${c.apellidos}".trim())
+        for (c in rag.contactos) {
+            lineas.append("\n- " + "${c.nombre} ${c.apellidos}".trim())
             if (c.telefono.isNotBlank()) lineas.append(" | Tel: ${c.telefono}")
             if (c.email.isNotBlank()) lineas.append(" | Email: ${c.email}")
             if (c.direccion.isNotBlank()) lineas.append(" | Dirección: ${c.direccion}")
             if (c.notas.isNotBlank()) lineas.append(" | Notas: ${c.notas}")
         }
-        for (c in privados) {
-            lineas.append("\n- ${c.nombre} ${c.apellidos}".trim() + " (lista privada)")
+        for (c in rag.privados) {
+            lineas.append("\n- " + "${c.nombre} ${c.apellidos}".trim() + " (lista privada)")
             if (c.telefono.isNotBlank()) lineas.append(" | Tel: ${c.telefono}")
             if (c.email.isNotBlank()) lineas.append(" | Email: ${c.email}")
+            if (c.direccion.isNotBlank()) lineas.append(" | Dirección: ${c.direccion}")
+            if (c.notas.isNotBlank()) lineas.append(" | Notas: ${c.notas}")
         }
         return (base + lineas.toString()) to usados
+    }
+
+    /**
+     * Ficha directa de la agenda, en texto plano: la respuesta
+     * determinista para preguntas de contactos. No pasa por el modelo.
+     */
+    private fun fichaDirecta(rag: ResultadoRag): String {
+        val lineas = StringBuilder("En tu agenda encontré:")
+        for (c in rag.contactos) {
+            lineas.append("\n- " + "${c.nombre} ${c.apellidos}".trim())
+            rag.nombresLista[c.listaId]?.let { lineas.append(" ($it)") }
+            if (c.telefono.isNotBlank()) lineas.append(" | Tel: ${c.telefono}")
+            if (c.email.isNotBlank()) lineas.append(" | Email: ${c.email}")
+            if (c.direccion.isNotBlank()) lineas.append(" | Dirección: ${c.direccion}")
+            if (c.notas.isNotBlank()) lineas.append(" | Notas: ${c.notas}")
+        }
+        for (c in rag.privados) {
+            lineas.append("\n- " + "${c.nombre} ${c.apellidos}".trim() + " (lista privada)")
+            if (c.telefono.isNotBlank()) lineas.append(" | Tel: ${c.telefono}")
+            if (c.email.isNotBlank()) lineas.append(" | Email: ${c.email}")
+            if (c.direccion.isNotBlank()) lineas.append(" | Dirección: ${c.direccion}")
+            if (c.notas.isNotBlank()) lineas.append(" | Notas: ${c.notas}")
+        }
+        if (rag.hayMasEnLista) {
+            lineas.append("\n(Y hay más en la lista: te mostré los primeros 10.)")
+        }
+        return lineas.toString()
     }
 
     fun borrarHistorial() {
@@ -349,13 +394,5 @@ class ChatViewModel(
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return ChatViewModel(app, gestor) as T
         }
-    }
-
-    companion object {
-        private val PREGUNTA_CONTACTO = listOf(
-            "teléfono", "telefono", "número", "numero", "contacto",
-            "proveedor", "cliente", "paciente", "dirección", "direccion",
-            "correo", "email", "whatsapp", "celular"
-        )
     }
 }
