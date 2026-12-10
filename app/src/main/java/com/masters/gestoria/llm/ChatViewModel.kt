@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.masters.gestoria.data.GestorDatabase
 import com.masters.gestoria.data.MensajeChat as MensajeChatDb
 import com.masters.gestoria.device.DeviceChecker
+import com.masters.gestoria.device.bytesAGb
 import com.masters.gestoria.ui.GestorViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -50,6 +51,14 @@ class ChatViewModel(
     private val _modeloDescargado = MutableStateFlow<GgufModel?>(null)
     val modeloDescargado: StateFlow<GgufModel?> = _modeloDescargado.asStateFlow()
 
+    /** RAM total detectada en este equipo (totalMem real, no anunciada). */
+    private val _ramTotalBytes = MutableStateFlow(0L)
+    val ramTotalBytes: StateFlow<Long> = _ramTotalBytes.asStateFlow()
+
+    /** Modelo que le conviene a este equipo según su RAM detectada. */
+    private val _modeloSugerido = MutableStateFlow<GgufModel?>(null)
+    val modeloSugerido: StateFlow<GgufModel?> = _modeloSugerido.asStateFlow()
+
     val descarga: StateFlow<ProgresoDescarga> = DescargaStore.estado
 
     val mensajes: StateFlow<List<MensajeChatDb>> = chatDao.ultimosMensajes(100)
@@ -70,11 +79,18 @@ class ChatViewModel(
 
     init {
         viewModelScope.launch {
-            val sugerido = withContext(Dispatchers.IO) {
-                ModelCatalog.sugeridoPara(DeviceChecker.read(getApplication()).ramTotalBytes)
+            // La RAM se lee una sola vez al abrir el chat, del equipo real.
+            val ram = withContext(Dispatchers.IO) {
+                DeviceChecker.read(getApplication()).ramTotalBytes
             }
+            _ramTotalBytes.value = ram
+            val sugerido = ModelCatalog.sugeridoPara(ram)
+            _modeloSugerido.value = sugerido
             val elegidoId = prefs.getString("modelo_id", null)
-            val elegido = elegidoId?.let { ModelCatalog.porId(it) } ?: sugerido
+            // Si había un modelo guardado pero ya no cabe en este equipo
+            // (por ejemplo, se guardó en otro teléfono), se vuelve al sugerido.
+            val elegido = elegidoId?.let { ModelCatalog.porId(it) }
+                ?.takeIf { ModelCatalog.cabeEn(it, ram) } ?: sugerido
             _modeloSeleccionado.value = elegido
             // ¿Hay algún modelo ya descargado y verificado en el disco?
             val enDisco = ModelCatalog.modelos.firstOrNull {
@@ -104,6 +120,15 @@ class ChatViewModel(
 
     fun seleccionarModelo(modelo: GgufModel) {
         if (_generando.value) return
+        // No se deja elegir un modelo que no cabe en este equipo: si el
+        // usuario toca el más capaz sin tener RAM, no funcionaría.
+        val ram = _ramTotalBytes.value
+        if (ram > 0 && !ModelCatalog.cabeEn(modelo, ram)) {
+            _aviso.value = "Ese modelo no cabe en este equipo: necesita " +
+                "${ModelCatalog.pisoRamGb(modelo).toInt()} GB de RAM detectados " +
+                "y este equipo tiene ${bytesAGb(ram)}."
+            return
+        }
         _modeloSeleccionado.value = modelo
         prefs.edit().putString("modelo_id", modelo.id).apply()
         _aviso.value = ""
@@ -112,6 +137,15 @@ class ChatViewModel(
     fun iniciarDescarga() {
         val modelo = _modeloSeleccionado.value ?: return
         val app = getApplication<Application>()
+        // Doble chequeo: aunque la selección ya lo filtra, nunca se
+        // descarga un modelo que no cabe en la RAM de este equipo.
+        val ram = _ramTotalBytes.value
+        if (ram > 0 && !ModelCatalog.cabeEn(modelo, ram)) {
+            _aviso.value = "Ese modelo no cabe en este equipo: necesita " +
+                "${ModelCatalog.pisoRamGb(modelo).toInt()} GB de RAM detectados " +
+                "y este equipo tiene ${bytesAGb(ram)}."
+            return
+        }
         if (ModelDownload.modeloDescargado(app, modelo)) {
             _modeloDescargado.value = modelo
             _aviso.value = "${modelo.nombre} ya está descargado. Toca \"Cargar modelo\"."
