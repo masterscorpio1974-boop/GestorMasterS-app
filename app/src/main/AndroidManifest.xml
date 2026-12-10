@@ -1,13 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Fase 1: solo lo que usa la agenda + licencia + chequeo de equipo.
-         INTERNET y ACCESS_NETWORK_STATE se declaran ya porque en la Fase 2
-         la app descarga el modelo GGUF desde Hugging Face.
-         CAMERA, POST_NOTIFICATIONS y FOREGROUND_SERVICE llegan con el
-         scanner (Fase 4) y la descarga del modelo (Fase 2). -->
+    <!-- Fase 2: descarga del modelo GGUF en servicio en primer plano.
+         POST_NOTIFICATIONS es para la notificación de progreso (Android 13+);
+         el servicio se declara con foregroundServiceType="dataSync". -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:allowBackup="true"
@@ -24,5 +25,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".llm.ModelDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>
