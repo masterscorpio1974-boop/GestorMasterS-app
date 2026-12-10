@@ -100,6 +100,30 @@ class ChatViewModel(
                 _modeloDescargado.value = enDisco
                 _modeloSeleccionado.value = enDisco
                 prefs.edit().putString("modelo_descargado_id", enDisco.id).apply()
+            } else {
+                // ¿Hay una descarga a medias (.part)? Pasa cuando el sistema
+                // mató la app al cambiar a otra app: el archivo parcial
+                // sigue en el disco, pero el estado en memoria se perdió.
+                // Se restaura como PAUSADO con lo ya bajado, para que la
+                // pantalla ofrezca "Reanudar descarga" en vez de
+                // "Descargar" desde cero.
+                val aMedias = ModelCatalog.modelos.firstOrNull {
+                    ModelDownload.parcialDescargado(getApplication(), it) > 0
+                }
+                if (aMedias != null) {
+                    val ya = ModelDownload.parcialDescargado(getApplication(), aMedias)
+                    _modeloSeleccionado.value = aMedias
+                    DescargaStore.actualizar(
+                        ProgresoDescarga(
+                            estado = EstadoDescarga.PAUSADO,
+                            modeloId = aMedias.id,
+                            descargadosBytes = ya,
+                            totalBytes = aMedias.tamanoBytes,
+                            mensaje = "Pausado en ${bytesAMb(ya)}. " +
+                                "Puedes reanudar sin perder lo descargado."
+                        )
+                    )
+                }
             }
             // Cuando la descarga termina bien, el modelo queda listo para cargar.
             // (Se observa aparte: el collect nunca termina.)

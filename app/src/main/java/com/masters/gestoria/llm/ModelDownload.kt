@@ -41,6 +41,12 @@ import java.util.concurrent.TimeUnit
  *   borra y se avisa.
  * - La descarga corre en un servicio en primer plano para que no se corte
  *   si se minimiza la app.
+ * - La descarga SOBREVIVE al cambio de app: el servicio es
+ *   START_REDELIVER_INTENT (si el sistema lo mata por poca RAM, lo
+ *   revive y reanuda desde el .part) y el modelo en curso queda guardado
+ *   en preferencias, así que al volver a abrir la app la pantalla ofrece
+ *   "Reanudar descarga" con lo ya bajado, en vez de "Descargar" desde
+ *   cero. Un archivo final ya descargado NUNCA se vuelve a bajar.
  */
 enum class EstadoDescarga {
     SIN_DESCARGAR, DESCARGANDO, PAUSADO, VERIFICANDO, LISTO, ERROR
@@ -92,6 +98,34 @@ object ModelDownload {
     fun modeloDescargado(context: Context, modelo: GgufModel): Boolean {
         val f = archivoModelo(context, modelo)
         return f.exists() && f.length() == modelo.tamanoBytes
+    }
+
+    /** Cuántos bytes ya hay descargados de este modelo (.part), 0 si nada. */
+    fun parcialDescargado(context: Context, modelo: GgufModel): Long {
+        val p = archivoParcial(context, modelo)
+        return if (p.exists()) p.length() else 0L
+    }
+
+    // El modelo cuya descarga estaba en curso queda guardado en
+    // preferencias: si el sistema mata el servicio al cambiar de app, al
+    // revivirlo sabe qué modelo reanudar sin volver a bajar lo ya bajado.
+    private const val PREFS_DESCARGA = "gestoria_descarga"
+    private const val CLAVE_EN_CURSO = "modelo_en_curso_id"
+
+    fun guardarEnCurso(context: Context, modelo: GgufModel) {
+        context.getSharedPreferences(PREFS_DESCARGA, Context.MODE_PRIVATE)
+            .edit().putString(CLAVE_EN_CURSO, modelo.id).apply()
+    }
+
+    fun modeloEnCurso(context: Context): GgufModel? {
+        val id = context.getSharedPreferences(PREFS_DESCARGA, Context.MODE_PRIVATE)
+            .getString(CLAVE_EN_CURSO, null) ?: return null
+        return ModelCatalog.porId(id)
+    }
+
+    fun limpiarEnCurso(context: Context) {
+        context.getSharedPreferences(PREFS_DESCARGA, Context.MODE_PRIVATE)
+            .edit().remove(CLAVE_EN_CURSO).apply()
     }
 
     /** Devuelve null si cabe, o un mensaje con los números reales si no cabe. */
@@ -155,21 +189,59 @@ class ModelDownloadService : Service() {
             ModelDownload.ACCION_INICIAR -> {
                 val modelo = ModelCatalog.porId(
                     intent.getStringExtra(ModelDownload.EXTRA_MODELO_ID) ?: ""
-                ) ?: return START_NOT_STICKY
+                ) ?: return START_REDELIVER_INTENT
                 iniciarDescarga(modelo)
             }
             ModelDownload.ACCION_PAUSAR -> pausarDescarga()
             ModelDownload.ACCION_CANCELAR -> cancelarDescarga()
+            null -> {
+                // El sistema mató el servicio (típico al cambiar de app en
+                // un teléfono con poca RAM) y lo está reviviendo: se reanuda
+                // la descarga que estaba en curso desde el .part, sin
+                // volver a bajar lo ya descargado. Si ya no hay nada a
+                // medias, no se hace nada.
+                val modelo = ModelDownload.modeloEnCurso(this)
+                if (modelo != null &&
+                    ModelDownload.parcialDescargado(this, modelo) > 0 &&
+                    !ModelDownload.modeloDescargado(this, modelo)
+                ) {
+                    iniciarDescarga(modelo)
+                } else {
+                    stopSelf()
+                }
+            }
         }
-        return START_NOT_STICKY
+        // Si el sistema mata el servicio, lo revive con el mismo intent
+        // para que la descarga continúe sola desde donde quedó.
+        return START_REDELIVER_INTENT
     }
 
     private fun iniciarDescarga(modelo: GgufModel) {
         // Si ya se está descargando este mismo modelo, no se duplica.
         if (modeloActual?.id == modelo.id && trabajo?.isActive == true) return
+        // El archivo final ya está completo y verificado: no se vuelve a
+        // bajar. Solo se avisa que está listo para cargar.
+        if (ModelDownload.modeloDescargado(this, modelo)) {
+            ModelDownload.limpiarEnCurso(this)
+            DescargaStore.actualizar(
+                ProgresoDescarga(
+                    estado = EstadoDescarga.LISTO,
+                    modeloId = modelo.id,
+                    descargadosBytes = ModelDownload.archivoModelo(this, modelo).length(),
+                    totalBytes = modelo.tamanoBytes,
+                    mensaje = "${modelo.nombre} ya estaba descargado.",
+                    verificacion = "SHA-256 verificado con Hugging Face."
+                )
+            )
+            detenerServicio()
+            return
+        }
         trabajo?.cancel()
         llamadaActual?.cancel()
         modeloActual = modelo
+        // Se guarda qué modelo se está bajando: si el sistema mata el
+        // servicio al cambiar de app, al revivirlo sabe qué reanudar.
+        ModelDownload.guardarEnCurso(this, modelo)
         crearCanal()
         val notificacion = notificacionProgreso(modelo, 0, 0, modelo.tamanoBytes)
         if (Build.VERSION.SDK_INT >= 29) {
@@ -215,6 +287,7 @@ class ModelDownloadService : Service() {
         if (modelo != null) {
             ModelDownload.archivoParcial(this, modelo).delete()
         }
+        ModelDownload.limpiarEnCurso(this)
         DescargaStore.actualizar(ProgresoDescarga())
         detenerServicio()
     }
@@ -222,6 +295,23 @@ class ModelDownloadService : Service() {
     private suspend fun descargar(modelo: GgufModel) {
         val parcial = ModelDownload.archivoParcial(this, modelo)
         val final = ModelDownload.archivoModelo(this, modelo)
+        // Por si el servicio fue revivido después de que la descarga ya
+        // terminó: el archivo final completo no se vuelve a bajar.
+        if (ModelDownload.modeloDescargado(this, modelo)) {
+            ModelDownload.limpiarEnCurso(this)
+            DescargaStore.actualizar(
+                ProgresoDescarga(
+                    estado = EstadoDescarga.LISTO,
+                    modeloId = modelo.id,
+                    descargadosBytes = final.length(),
+                    totalBytes = modelo.tamanoBytes,
+                    mensaje = "${modelo.nombre} ya estaba descargado.",
+                    verificacion = "SHA-256 verificado con Hugging Face."
+                )
+            )
+            detenerServicio()
+            return
+        }
         try {
             var descargados = if (parcial.exists()) parcial.length() else 0L
             val peticion = Request.Builder()
@@ -287,6 +377,7 @@ class ModelDownloadService : Service() {
             val ok = verificar(parcial, modelo)
             if (!ok) {
                 parcial.delete()
+                ModelDownload.limpiarEnCurso(this)
                 throw IOException(
                     "El archivo descargado no coincide con el original " +
                         "(tamaño o SHA-256). Se borró; inténtalo de nuevo."
@@ -296,6 +387,7 @@ class ModelDownloadService : Service() {
                 parcial.copyTo(final, overwrite = true)
                 parcial.delete()
             }
+            ModelDownload.limpiarEnCurso(this)
             DescargaStore.actualizar(
                 ProgresoDescarga(
                     estado = EstadoDescarga.LISTO,
