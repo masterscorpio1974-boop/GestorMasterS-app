@@ -12,12 +12,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Chat
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
@@ -56,12 +58,14 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.masters.gestoria.R
 import com.masters.gestoria.data.Lista
 import com.masters.gestoria.device.bytesAGb
+import com.masters.gestoria.llm.ChatViewModel
 
 @Composable
-fun GestorApp(viewModel: GestorViewModel) {
+fun GestorApp(viewModel: GestorViewModel, chatViewModel: ChatViewModel) {
     val activada by viewModel.activada.collectAsState()
     val pila by viewModel.pila.collectAsState()
     val actual = pila.last()
@@ -76,6 +80,12 @@ fun GestorApp(viewModel: GestorViewModel) {
     Scaffold(
         bottomBar = {
             NavigationBar {
+                NavigationBarItem(
+                    selected = actual is Pantalla.Chat,
+                    onClick = { viewModel.irRaiz(Pantalla.Chat) },
+                    icon = { Icon(Icons.Filled.Chat, contentDescription = "Chat con la IA") },
+                    label = { Text("Chat") }
+                )
                 NavigationBarItem(
                     selected = actual is Pantalla.Agenda || actual is Pantalla.ListaDetalle || actual is Pantalla.FormContacto,
                     onClick = { viewModel.irRaiz(Pantalla.Agenda) },
@@ -105,10 +115,12 @@ fun GestorApp(viewModel: GestorViewModel) {
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            CabeceraGestorIA()
             when (val p = actual) {
+                is Pantalla.Chat -> ChatScreen(chatViewModel)
                 is Pantalla.Agenda -> AgendaScreen(viewModel)
                 is Pantalla.Privada -> PrivadaScreen(viewModel)
-                is Pantalla.Equipo -> EquipoScreen(viewModel)
+                is Pantalla.Equipo -> EquipoScreen(viewModel, chatViewModel)
                 is Pantalla.ListaDetalle -> ListaDetalleScreen(viewModel, p.listaId)
                 is Pantalla.FormContacto -> FormContactoScreen(viewModel, p.listaId, p.contactoId)
                 is Pantalla.FormPrivado -> FormPrivadoScreen(viewModel, p.contactoId)
@@ -118,27 +130,35 @@ fun GestorApp(viewModel: GestorViewModel) {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Cabecera con el logo de MASTER S (S roja, cara de demonio).
-// ---------------------------------------------------------------------------
+/**
+ * Cabecera con el logo real de MASTER S (la S roja con la cara) y el nombre
+ * de la app. Usa el PNG que MASTER S subió a res/drawable/logo_gestoria.png.
+ */
 @Composable
-fun LogoHeader() {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+private fun CabeceraGestorIA() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
         Image(
             painter = painterResource(R.drawable.logo_gestoria),
-            contentDescription = "Logo GestorIA",
-            modifier = Modifier.size(64.dp)
+            contentDescription = "Logo de GestorIA",
+            modifier = Modifier.size(44.dp)
         )
-        Column(Modifier.padding(start = 12.dp)) {
+        Spacer(modifier = Modifier.width(10.dp))
+        Column {
             Text(
-                "GestorIA by MASTER S",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
+                text = "GestorIA",
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                color = MaterialTheme.colorScheme.primary
             )
             Text(
-                "Agenda con IA local",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary
+                text = "by MASTER S · tu asistente con IA local",
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -158,7 +178,11 @@ fun ActivacionScreen(viewModel: GestorViewModel) {
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        LogoHeader()
+        Text(
+            "GestorIA by MASTER S",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
+        )
         Spacer(Modifier.height(8.dp))
         Text(
             "Agenda con IA local. Para usarla necesitas tu clave de activación. " +
@@ -230,20 +254,6 @@ fun AgendaScreen(viewModel: GestorViewModel) {
                 .padding(padding)
                 .padding(16.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Image(
-                    painter = painterResource(R.drawable.logo_gestoria),
-                    contentDescription = "Logo GestorIA",
-                    modifier = Modifier.size(40.dp)
-                )
-                Text(
-                    "  GestorIA",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Spacer(Modifier.height(4.dp))
             Text(
                 "Agenda",
                 style = MaterialTheme.typography.headlineMedium,
@@ -388,62 +398,63 @@ private fun nombreTipo(tipo: String) = when (tipo) {
 // Equipo: chequeo real (RAM, almacenamiento, CPU). Nada simulado.
 // ---------------------------------------------------------------------------
 @Composable
-fun EquipoScreen(viewModel: GestorViewModel) {
+fun EquipoScreen(viewModel: GestorViewModel, chatViewModel: ChatViewModel) {
     val info by viewModel.deviceInfo.collectAsState()
 
-    Column(
+    LazyColumn(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            "Tu equipo",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold
-        )
-        Text("Números reales, leídos de este teléfono ahora mismo.")
-        Spacer(Modifier.height(16.dp))
+        item {
+            Text(
+                "Tu equipo",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text("Números reales, leídos de este teléfono ahora mismo.")
+        }
 
         val i = info
         if (i == null) {
-            Text("Leyendo datos del equipo…")
-            return
-        }
-        Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilaEquipo(Icons.Filled.Phone, "Modelo", "${i.fabricante} ${i.modelo}")
-                FilaEquipo(Icons.Filled.Phone, "Android", i.androidVersion)
-                FilaEquipo(
-                    Icons.Filled.Memory, "RAM total",
-                    "${bytesAGb(i.ramTotalBytes)} (${bytesAGb(i.ramLibreBytes)} libres)"
-                )
-                FilaEquipo(
-                    Icons.Filled.Storage, "Almacenamiento libre",
-                    "${bytesAGb(i.almacenamientoLibreBytes)} de ${bytesAGb(i.almacenamientoTotalBytes)}"
-                )
-                FilaEquipo(Icons.Filled.Memory, "Núcleos de CPU", "${i.nucleosCpu} núcleos")
-                FilaEquipo(Icons.Filled.Memory, "Arquitectura", i.abi)
-                FilaEquipo(Icons.Filled.Memory, "CPU", i.cpuModelo)
+            item { Text("Leyendo datos del equipo…") }
+        } else {
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilaEquipo(Icons.Filled.Phone, "Modelo", "${i.fabricante} ${i.modelo}")
+                        FilaEquipo(Icons.Filled.Phone, "Android", i.androidVersion)
+                        FilaEquipo(
+                            Icons.Filled.Memory, "RAM total",
+                            "${bytesAGb(i.ramTotalBytes)} (${bytesAGb(i.ramLibreBytes)} libres)"
+                        )
+                        FilaEquipo(
+                            Icons.Filled.Storage, "Almacenamiento libre",
+                            "${bytesAGb(i.almacenamientoLibreBytes)} de ${bytesAGb(i.almacenamientoTotalBytes)}"
+                        )
+                        FilaEquipo(Icons.Filled.Memory, "Núcleos de CPU", "${i.nucleosCpu} núcleos")
+                        FilaEquipo(Icons.Filled.Memory, "Arquitectura", i.abi)
+                        FilaEquipo(Icons.Filled.Memory, "CPU", i.cpuModelo)
+                    }
+                }
+            }
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.secondaryContainer
+                    )
+                ) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("Modelo de IA que te conviene:", fontWeight = FontWeight.Bold)
+                        Text(i.tierModelo)
+                    }
+                }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.secondaryContainer
-            )
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Modelo de IA que te conviene:", fontWeight = FontWeight.Bold)
-                Text(i.tierModelo)
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "La descarga del modelo y el chat con la IA llegan en la Fase 2. " +
-                        "Por ahora la app ya te dice qué modelo cabe en este equipo.",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-        }
+        // Descarga y estado del modelo (Fase 2): la misma sección del Chat.
+        item { SeccionModelo(chatViewModel) }
     }
 }
 
