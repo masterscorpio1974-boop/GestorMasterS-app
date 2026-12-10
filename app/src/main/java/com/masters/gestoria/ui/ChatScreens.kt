@@ -56,6 +56,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.masters.gestoria.device.bytesAGb
 import com.masters.gestoria.llm.ChatViewModel
 import com.masters.gestoria.llm.EstadoDescarga
 import com.masters.gestoria.llm.EstadoMotor
@@ -269,6 +270,7 @@ fun SeccionModelo(chat: ChatViewModel) {
     val descargado by chat.modeloDescargado.collectAsState()
     val descarga by chat.descarga.collectAsState()
     val aviso by chat.aviso.collectAsState()
+    val ram by chat.ramTotalBytes.collectAsState()
 
     when (val estado = estadoMotor) {
         is EstadoMotor.Listo -> {
@@ -383,10 +385,28 @@ fun SeccionModelo(chat: ChatViewModel) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Spacer(modifier = Modifier.height(12.dp))
+                    // RAM detectada de verdad en este equipo y el motivo de
+                    // la sugerencia: así se ve que la app sí la está leyendo
+                    // y no es un valor fijo igual en todos los teléfonos.
+                    if (ram > 0) {
+                        Text(
+                            text = "RAM detectada en este equipo: ${bytesAGb(ram)}",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = ModelCatalog.motivoSugerencia(ram),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     for (modelo in ModelCatalog.modelos) {
                         FilaModelo(
                             modelo = modelo,
                             seleccionado = seleccionado?.id == modelo.id,
+                            cabe = ram <= 0 || ModelCatalog.cabeEn(modelo, ram),
                             onSeleccionar = { chat.seleccionarModelo(modelo) }
                         )
                     }
@@ -522,13 +542,18 @@ fun SeccionModelo(chat: ChatViewModel) {
 private fun FilaModelo(
     modelo: GgufModel,
     seleccionado: Boolean,
+    cabe: Boolean,
     onSeleccionar: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        RadioButton(selected = seleccionado, onClick = onSeleccionar)
+        RadioButton(
+            selected = seleccionado,
+            onClick = onSeleccionar,
+            enabled = cabe
+        )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = "${modelo.nombre} · ${modelo.tamanoTexto}",
@@ -536,7 +561,9 @@ private fun FilaModelo(
                 fontSize = 14.sp
             )
             Text(
-                text = modelo.descripcion,
+                text = if (cabe) modelo.descripcion
+                else "No cabe en este equipo: necesita " +
+                    "${ModelCatalog.pisoRamGb(modelo).toInt()} GB de RAM detectados.",
                 fontSize = 12.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
