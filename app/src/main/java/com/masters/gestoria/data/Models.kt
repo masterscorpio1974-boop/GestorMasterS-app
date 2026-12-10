@@ -170,6 +170,26 @@ interface GestorDao {
     )
     suspend fun buscarContactosLike(texto: String): List<Contacto>
 
+    // Búsqueda por LIKE de UN solo token: cubre nombre y apellidos
+    // (el índice FTS no tiene apellidos, así que "Llanas" no podía
+    // coincidir nunca por FTS), teléfono, email, dirección y notas.
+    // La usa el RAG del chat, un token a la vez.
+    @Query(
+        "SELECT * FROM contactos WHERE nombre LIKE '%' || :token || '%' " +
+            "OR apellidos LIKE '%' || :token || '%' " +
+            "OR telefono LIKE '%' || :token || '%' " +
+            "OR email LIKE '%' || :token || '%' " +
+            "OR direccion LIKE '%' || :token || '%' " +
+            "OR notas LIKE '%' || :token || '%' " +
+            "ORDER BY nombre COLLATE NOCASE ASC"
+    )
+    suspend fun buscarContactosLikeToken(token: String): List<Contacto>
+
+    // Contactos de una lista en una sola lectura (sin Flow): para el
+    // RAG del chat cuando se pide una lista entera.
+    @Query("SELECT * FROM contactos WHERE listaId = :listaId ORDER BY nombre COLLATE NOCASE ASC")
+    suspend fun getContactosDeListaOnce(listaId: String): List<Contacto>
+
     // Contactos privados (siempre cifrados; nunca se buscan por texto).
     @Query("SELECT * FROM contactos_privados ORDER BY creadoEn DESC")
     suspend fun getContactosPrivados(): List<ContactoPrivado>
